@@ -8,6 +8,7 @@ Internship portfolio project starter built with React, Spring Boot, Spring Secur
 - JWT-based login, role-aware route protection
 - Dashboard summary endpoint
 - Client and estimate REST API foundations
+- Group management with unique names, chain-aware deactivation and reactivation
 - Invoice/payment entities and schema relationships
 - Environment-based configuration and deployment files
 - Step-by-step setup and deployment guide in `SETUP_GUIDE.pdf`
@@ -40,6 +41,10 @@ Then sign in again.
 - `GET /api/dashboard/summary`
 - `GET|POST /api/clients`
 - `GET|POST /api/estimates`
+- `GET|POST /api/groups`
+- `PUT /api/groups/{id}` (update name)
+- `DELETE /api/groups/{id}` (soft-deactivate; blocked while linked to a chain)
+- `PUT /api/groups/{id}/status` (activate or deactivate)
 - `GET /api/health`
 
 All protected routes require `Authorization: Bearer <token>`.
