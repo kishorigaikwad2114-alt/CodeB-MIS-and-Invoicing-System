@@ -1,69 +1,112 @@
 package com.codeb.ims.controller;
 
+import com.codeb.ims.dto.GroupStatusRequest;
+import com.codeb.ims.dto.InvoiceGenerationRequest;
+import com.codeb.ims.dto.InvoiceGenerationResponse;
 import com.codeb.ims.model.Invoice;
 import com.codeb.ims.repository.InvoiceRepository;
-
-import org.springframework.http.HttpStatus;
+import com.codeb.ims.service.InvoiceEmailService;
+import com.codeb.ims.service.InvoiceGenerationService;
+import com.codeb.ims.service.InvoicePdfService;
+import jakarta.validation.Valid;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
+import java.io.IOException;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/invoices")
 public class InvoiceController {
+    private final InvoiceRepository invoiceRepository;
+    private final InvoiceGenerationService generationService;
+    private final InvoicePdfService pdfService;
+    private final InvoiceEmailService emailService;
 
-    private final InvoiceRepository repo;
-
-    public InvoiceController(InvoiceRepository r) {
-        repo = r;
+    public InvoiceController(
+            InvoiceRepository invoiceRepository,
+            InvoiceGenerationService generationService,
+            InvoicePdfService pdfService,
+            InvoiceEmailService emailService) {
+        this.invoiceRepository = invoiceRepository;
+        this.generationService = generationService;
+        this.pdfService = pdfService;
+        this.emailService = emailService;
     }
 
-    // Get all invoices
     @GetMapping
     public List<Invoice> all() {
-        return repo.findAll();
+        return invoiceRepository.findAllByOrderByInvoiceIdDesc();
     }
 
-    // Get invoice by ID
     @GetMapping("/{id}")
     public Invoice getById(@PathVariable Long id) {
-        return repo.findById(id).orElseThrow();
+        return findInvoice(id);
     }
 
-    // Create invoice
-    @PostMapping
+    @PostMapping("/from-estimate/{estimateId}")
     @ResponseStatus(HttpStatus.CREATED)
-    public Invoice create(@RequestBody Invoice invoice) {
-
-        if (invoice.getSubtotal() != null &&
-            invoice.getGstAmount() != null) {
-
-            invoice.setTotalAmount(
-                invoice.getSubtotal().add(invoice.getGstAmount())
-            );
-        }
-
-        if (invoice.getStatus() == null ||
-            invoice.getStatus().isBlank()) {
-
-            invoice.setStatus("UNPAID");
-        }
-
-        return repo.save(invoice);
+    public InvoiceGenerationResponse generate(
+            @PathVariable Long estimateId, @Valid @RequestBody InvoiceGenerationRequest request) throws IOException {
+        Invoice invoice = generationService.generate(estimateId, request);
+        byte[] pdf = pdfService.generate(invoice);
+        InvoiceEmailService.DeliveryResult emailResult = emailService.send(invoice, pdf);
+        return new InvoiceGenerationResponse(invoice, emailResult.sent(), emailResult.message());
     }
 
-    // Update invoice
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<ByteArrayResource> downloadPdf(@PathVariable Long id) throws IOException {
+        Invoice invoice = findInvoice(id);
+        byte[] pdf = pdfService.generate(invoice);
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename(invoice.getInvoiceNumber() + ".pdf")
+                .build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(pdf.length)
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .body(new ByteArrayResource(pdf));
+    }
+
+    @PostMapping("/{id}/email")
+    public InvoiceGenerationResponse resendEmail(@PathVariable Long id) throws IOException {
+        Invoice invoice = findInvoice(id);
+        if (!invoice.isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Inactive invoices cannot be emailed.");
+        }
+        byte[] pdf = pdfService.generate(invoice);
+        InvoiceEmailService.DeliveryResult result = emailService.send(invoice, pdf);
+        return new InvoiceGenerationResponse(invoice, result.sent(), result.message());
+    }
+
     @PutMapping("/{id}")
-    public Invoice update(
-            @PathVariable Long id,
-            @RequestBody Invoice invoice) {
+    public Invoice updateEmail(
+            @PathVariable Long id, @Valid @RequestBody InvoiceGenerationRequest request) {
+        Invoice invoice = findInvoice(id);
+        invoice.setEmailId(request.emailId().trim());
+        return invoiceRepository.save(invoice);
+    }
 
-        Invoice existing = repo.findById(id).orElseThrow();
+    @PutMapping("/{id}/status")
+    public Invoice updateStatus(
+            @PathVariable Long id, @Valid @RequestBody GroupStatusRequest request) {
+        Invoice invoice = findInvoice(id);
+        invoice.setActive(request.active());
+        return invoiceRepository.save(invoice);
+    }
 
-        existing.setDueDate(invoice.getDueDate());
-        existing.setStatus(invoice.getStatus());
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deactivate(@PathVariable Long id) {
+        Invoice invoice = findInvoice(id);
+        invoice.setActive(false);
+        invoiceRepository.save(invoice);
+    }
 
-        return repo.save(existing);
+    private Invoice findInvoice(Long id) {
+        return invoiceRepository.findById(id).orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invoice not found."));
     }
 }

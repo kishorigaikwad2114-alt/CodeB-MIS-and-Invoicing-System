@@ -1,5 +1,5 @@
-CREATE DATABASE ims;
-USE ims;
+CREATE DATABASE IF NOT EXISTS codeb_ims;
+USE codeb_ims;
 
 CREATE TABLE users (
  user_id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -102,25 +102,42 @@ CREATE TABLE IF NOT EXISTS invoices (
  invoice_id BIGINT PRIMARY KEY AUTO_INCREMENT,
  invoice_number VARCHAR(40) NOT NULL UNIQUE,
  estimate_id BIGINT,
- client_id BIGINT NOT NULL,
+ client_id BIGINT,
  chain_id BIGINT NOT NULL,
+ company_name VARCHAR(255),
+ gstn_no VARCHAR(15),
+ service_details VARCHAR(100),
+ qty INT,
+ cost_per_qty DECIMAL(12,2),
+ amount_payable DECIMAL(12,2) NOT NULL,
+ amount_paid DECIMAL(12,2) NOT NULL DEFAULT 0,
+ balance DECIMAL(12,2) NOT NULL,
+ date_of_payment DATETIME,
+ date_of_service DATE,
+ delivery_details VARCHAR(100),
+ email_id VARCHAR(50),
  invoice_date DATE,
  due_date DATE,
- subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
- gst_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
- total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ subtotal DECIMAL(12,2) DEFAULT 0,
+ gst_amount DECIMAL(12,2) DEFAULT 0,
+ total_amount DECIMAL(12,2) DEFAULT 0,
  status VARCHAR(30) NOT NULL DEFAULT 'UNPAID',
+ is_active BOOLEAN NOT NULL DEFAULT TRUE,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  CONSTRAINT fk_invoice_estimate FOREIGN KEY(estimate_id) REFERENCES estimates(estimate_id),
  CONSTRAINT fk_invoice_client FOREIGN KEY(client_id) REFERENCES clients(client_id),
  CONSTRAINT fk_invoice_chain FOREIGN KEY(chain_id) REFERENCES chains(chain_id)
 );
 CREATE TABLE IF NOT EXISTS payments (
  payment_id BIGINT PRIMARY KEY AUTO_INCREMENT,
- invoice_id BIGINT NOT NULL,
+ invoice_id BIGINT,
+ estimate_id BIGINT,
  amount DECIMAL(12,2) NOT NULL,
  payment_date DATE NOT NULL,
  payment_method VARCHAR(40),
  reference_number VARCHAR(100),
  status VARCHAR(30) NOT NULL DEFAULT 'RECORDED',
- CONSTRAINT fk_payment_invoice FOREIGN KEY(invoice_id) REFERENCES invoices(invoice_id)
+ CONSTRAINT fk_payment_invoice FOREIGN KEY(invoice_id) REFERENCES invoices(invoice_id),
+ CONSTRAINT fk_payment_estimate FOREIGN KEY(estimate_id) REFERENCES estimates(estimate_id)
 );

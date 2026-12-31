@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
+import {useNavigate} from 'react-router-dom'
 import api from '../api'
-import {Plus,Pencil,Trash2,RotateCcw} from 'lucide-react'
+import {Plus,Pencil,Trash2,RotateCcw,CreditCard,FilePlus2} from 'lucide-react'
 
 function messageFor(error,fallback){
   return error.response?.data?.message||fallback
@@ -11,6 +12,7 @@ function money(value){
 }
 
 export default function Estimates(){
+  const navigate=useNavigate()
   const [items,setItems]=useState([])
   const [groups,setGroups]=useState([])
   const [chains,setChains]=useState([])
@@ -29,13 +31,20 @@ export default function Estimates(){
   const [filterGroup,setFilterGroup]=useState('')
   const [filterChain,setFilterChain]=useState('')
   const [filterBrand,setFilterBrand]=useState('')
+  const [paymentsByEstimate,setPaymentsByEstimate]=useState({})
+  const [invoiceByEstimate,setInvoiceByEstimate]=useState({})
+  const [paymentEstimate,setPaymentEstimate]=useState(null)
+  const [paymentAmount,setPaymentAmount]=useState('')
+  const [paymentDate,setPaymentDate]=useState(new Date().toISOString().slice(0,10))
+  const [paymentMethod,setPaymentMethod]=useState('')
+  const [paymentReference,setPaymentReference]=useState('')
   const [error,setError]=useState('')
   const [loading,setLoading]=useState(true)
 
   async function load(){
     try{
-      const [estimateResponse,groupResponse,chainResponse,brandResponse,zoneResponse,clientResponse]=await Promise.all([
-        api.get('/estimates'),api.get('/groups'),api.get('/chains'),api.get('/brands'),api.get('/subzones'),api.get('/clients')
+      const [estimateResponse,groupResponse,chainResponse,brandResponse,zoneResponse,clientResponse,paymentResponse,invoiceResponse]=await Promise.all([
+        api.get('/estimates'),api.get('/groups'),api.get('/chains'),api.get('/brands'),api.get('/subzones'),api.get('/clients'),api.get('/payments'),api.get('/invoices')
       ])
       const nextGroups=groupResponse.data
       const nextChains=chainResponse.data
@@ -50,6 +59,14 @@ export default function Estimates(){
       setChains(nextChains)
       setBrands(nextBrands)
       setZones(nextZones)
+      const nextPayments={}
+      paymentResponse.data.filter(payment=>String(payment.status).toUpperCase()==='RECORDED').forEach(payment=>{
+        if(payment.estimateId){
+          nextPayments[payment.estimateId]=(nextPayments[payment.estimateId]||0)+Number(payment.amount||0)
+        }
+      })
+      setPaymentsByEstimate(nextPayments)
+      setInvoiceByEstimate(Object.fromEntries(invoiceResponse.data.filter(invoice=>invoice.active).map(invoice=>[invoice.estimateId,invoice])))
       setItems(estimateResponse.data.map(estimate=>{
         const chain=chainById.get(estimate.chainId)
         const client=clientById.get(estimate.clientId)
@@ -149,6 +166,28 @@ export default function Estimates(){
       }else{
         await api.delete(`/estimates/${estimate.estimateId}`)
       }
+
+      async function recordPayment(event){
+        event.preventDefault()
+        if(!paymentEstimate)return
+        setError('')
+        try{
+          await api.post('/payments',{
+            estimateId:paymentEstimate.estimateId,
+            amount:Number(paymentAmount),
+            paymentDate,
+            paymentMethod,
+            referenceNumber:paymentReference
+          })
+          setPaymentEstimate(null)
+          setPaymentAmount('')
+          setPaymentMethod('')
+          setPaymentReference('')
+          await load()
+        }catch(error){
+          setError(messageFor(error,'Could not record payment. The payment may exceed the remaining estimate amount.'))
+        }
+      }
       await load()
     }catch(error){
       setError(messageFor(error,'Could not update estimate status.'))
@@ -196,6 +235,16 @@ export default function Estimates(){
       </form>
     </div>
     <div className="panel">
+      {paymentEstimate&&<div className="payment-entry">
+        <div><h2>Record payment for {paymentEstimate.estimateNumber}</h2><p>Amount due: ₹{money(Number(paymentEstimate.totalCost||0)-(paymentsByEstimate[paymentEstimate.estimateId]||0))}</p></div>
+        <form className="payment-form" onSubmit={recordPayment}>
+          <label>Amount received (₹)<input required type="number" min="0.01" step="0.01" max={Math.max(0,Number(paymentEstimate.totalCost||0)-(paymentsByEstimate[paymentEstimate.estimateId]||0))} value={paymentAmount} onChange={event=>setPaymentAmount(event.target.value)}/></label>
+          <label>Payment date<input required type="date" max={new Date().toISOString().slice(0,10)} value={paymentDate} onChange={event=>setPaymentDate(event.target.value)}/></label>
+          <label>Payment method<input maxLength="40" placeholder="e.g. Bank transfer" value={paymentMethod} onChange={event=>setPaymentMethod(event.target.value)}/></label>
+          <label>Reference number<input maxLength="100" placeholder="Optional reference" value={paymentReference} onChange={event=>setPaymentReference(event.target.value)}/></label>
+          <div className="payment-form-actions"><button className="primary" disabled={Number(paymentEstimate.totalCost||0)-(paymentsByEstimate[paymentEstimate.estimateId]||0)<=0}><CreditCard size={16}/>Record Payment</button><button type="button" className="secondary" onClick={()=>setPaymentEstimate(null)}>Cancel</button></div>
+        </form>
+      </div>}
       <div className="table-head estimate-table-head">
         <h2>Estimate register <span className="count">{visibleItems.length}</span></h2>
         <div className="estimate-filters">
@@ -219,6 +268,9 @@ export default function Estimates(){
             <td>{estimate.deliveryDate||'—'}</td>
             <td><span className={estimate.active?'status-active':'status-inactive'}>{estimate.active?'Active':'Inactive'}</span></td>
             <td className="group-actions">
+              {estimate.active&&!invoiceByEstimate[estimate.estimateId]&&<button className="icon-btn" aria-label={`Record payment for ${estimate.estimateNumber}`} title="Record payment" disabled={Number(estimate.totalCost||0)-(paymentsByEstimate[estimate.estimateId]||0)<=0} onClick={()=>{setPaymentEstimate(estimate);setPaymentAmount('');setPaymentDate(new Date().toISOString().slice(0,10));setPaymentMethod('');setPaymentReference('')}}><CreditCard size={16}/></button>}
+              {estimate.active&&Number(paymentsByEstimate[estimate.estimateId]||0)>0&&!invoiceByEstimate[estimate.estimateId]&&<button className="icon-btn" aria-label={`Generate invoice for ${estimate.estimateNumber}`} title="Generate invoice" onClick={()=>navigate(`/invoices/create/${estimate.estimateId}`)}><FilePlus2 size={16}/></button>}
+              {invoiceByEstimate[estimate.estimateId]&&<span className="status-active">Invoiced</span>}
               <button className="icon-btn" aria-label={`Edit estimate ${estimate.estimateNumber}`} title="Edit estimate" onClick={()=>startEditing(estimate)}><Pencil size={16}/></button>
               {estimate.active
                 ?<button className="icon-btn danger" aria-label={`Delete estimate ${estimate.estimateNumber}`} title="Delete estimate" onClick={()=>setActive(estimate,false)}><Trash2 size={16}/></button>
