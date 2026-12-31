@@ -11,6 +11,7 @@ Internship portfolio project starter built with React, Spring Boot, Spring Secur
 - Group management with unique names, chain-aware deactivation and reactivation
 - Chain/company management with unique GSTINs, active-group assignment and brand-aware deactivation
 - Brand management linked to companies, with company/group filters and subzone-aware deactivation
+- Subzone management linked to brands, with brand/company/group filters and soft-deactivation
 - Invoice/payment entities and schema relationships
 - Environment-based configuration and deployment files
 - Step-by-step setup and deployment guide in `SETUP_GUIDE.pdf`
@@ -55,6 +56,10 @@ Then sign in again.
 - `PUT /api/brands/{id}` (update brand name or linked company)
 - `DELETE /api/brands/{id}` (soft-deactivate; blocked while linked to a subzone)
 - `PUT /api/brands/{id}/status` (activate or deactivate)
+- `GET|POST /api/subzones`
+- `PUT /api/subzones/{id}` (update zone name or linked brand)
+- `DELETE /api/subzones/{id}` (soft-deactivate)
+- `PUT /api/subzones/{id}/status` (activate or deactivate)
 - `GET /api/health`
 
 All protected routes require `Authorization: Bearer <token>`.
