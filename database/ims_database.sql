@@ -68,8 +68,20 @@ CREATE TABLE clients (
 CREATE TABLE IF NOT EXISTS estimates (
  estimate_id BIGINT PRIMARY KEY AUTO_INCREMENT,
  estimate_number VARCHAR(40) NOT NULL UNIQUE,
- client_id BIGINT NOT NULL,
+ client_id BIGINT,
  chain_id BIGINT NOT NULL,
+ group_id BIGINT NOT NULL,
+ brand_id BIGINT NOT NULL,
+ subzone_id BIGINT NOT NULL,
+ group_name VARCHAR(255) NOT NULL,
+ brand_name VARCHAR(50) NOT NULL,
+ zone_name VARCHAR(50) NOT NULL,
+ service VARCHAR(100) NOT NULL,
+ qty INT NOT NULL,
+ cost_per_unit DECIMAL(12,2) NOT NULL DEFAULT 0,
+ total_cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+ delivery_date DATE NOT NULL,
+ delivery_details VARCHAR(100),
  estimate_date DATE,
  valid_until DATE,
  description TEXT,
@@ -77,8 +89,14 @@ CREATE TABLE IF NOT EXISTS estimates (
  tax_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
  total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
  status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+ is_active BOOLEAN NOT NULL DEFAULT TRUE,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  CONSTRAINT fk_estimate_client FOREIGN KEY(client_id) REFERENCES clients(client_id),
- CONSTRAINT fk_estimate_chain FOREIGN KEY(chain_id) REFERENCES chains(chain_id)
+ CONSTRAINT fk_estimate_chain FOREIGN KEY(chain_id) REFERENCES chains(chain_id),
+ CONSTRAINT fk_estimate_group FOREIGN KEY(group_id) REFERENCES client_groups(group_id),
+ CONSTRAINT fk_estimate_brand FOREIGN KEY(brand_id) REFERENCES brands(brand_id),
+ CONSTRAINT fk_estimate_subzone FOREIGN KEY(subzone_id) REFERENCES subzones(subzone_id)
 );
 CREATE TABLE IF NOT EXISTS invoices (
  invoice_id BIGINT PRIMARY KEY AUTO_INCREMENT,

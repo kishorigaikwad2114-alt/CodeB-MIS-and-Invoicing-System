@@ -44,6 +44,9 @@ Then sign in again.
 - `GET /api/dashboard/summary`
 - `GET|POST /api/clients`
 - `GET|POST /api/estimates`
+- `PUT /api/estimates/{id}` (update hierarchy, service, costs or delivery details)
+- `DELETE /api/estimates/{id}` (soft-deactivate)
+- `PUT /api/estimates/{id}/status` (activate or deactivate)
 - `GET|POST /api/groups`
 - `PUT /api/groups/{id}` (update name)
 - `DELETE /api/groups/{id}` (soft-deactivate; blocked while linked to a chain)
